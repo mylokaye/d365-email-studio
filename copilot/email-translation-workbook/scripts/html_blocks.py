@@ -67,12 +67,14 @@ class Block:
                     ranges=self.ranges)
 
 
-def editable_spans(raw):
+def editable_spans(raw, preserve_line_breaks=False):
     """Keep tokens, fixed entities, invisible characters and edge whitespace in situ."""
     residual = EXPRESSIONS.sub('', raw)
     if DELIMITERS.search(html.unescape(residual)):
         raise ValueError('Incomplete, encoded or unsupported template expression in editable wording.')
     fixed = guard.fixed_text_parts(raw) + [m.span() for m in EXPRESSIONS.finditer(raw)]
+    if preserve_line_breaks:
+        fixed.extend(m.span() for m in re.finditer(r'[\t\r\n]+', raw))
     merged = []
     for start, end in sorted(fixed):
         if merged and start <= merged[-1][1]:
@@ -105,7 +107,7 @@ def describe(document, item):
 
 
 class EmailDocument:
-    def __init__(self, source):
+    def __init__(self, source, *, preserve_line_breaks=False):
         if len(source.encode('utf-8')) > 5 * 1024 * 1024:
             raise ValueError('Use a complete UTF-8 HTML email smaller than 5 MB.')
         self.source = source
@@ -122,11 +124,18 @@ class EmailDocument:
             values = [guard.node_values(nodes[n]) for n in group]
             if any(value != values[0] for value in values[1:]):
                 raise ValueError('Existing Outlook counterparts differ. Resolve their wording/URLs before preparing a workbook.')
-        unknown = [n for n in nodes.values() if n['tag'] in guard.LINK_TAGS | {'img'}
-                   and not n['protected'] and (n['conditional'] or n['tag'].startswith('v:')) and n['id'] not in mapped]
+        unknown = []
+        for node in nodes.values():
+            if node['tag'] not in guard.LINK_TAGS | {'img'} or node['protected'] or node['id'] in mapped:
+                continue
+            if node['conditional'] or node['tag'].startswith('v:'):
+                values = guard.node_values(node)
+                copy = values.get('label') or values.get('alt') or ''
+                if copy.strip():
+                    unknown.append(node['id'])
         if unknown:
-            raise ValueError('Unpaired Outlook link/image. Add matching wrapper/tracking metadata or review this email separately.')
-        self.decisions = [dict(type='standalone', members=[n['id']], reason='No unpaired conditional link/image remains; this occurrence is outside recognised counterpart groups.')
+            raise ValueError(f'Unpaired Outlook link/image copy at {", ".join(unknown)}. Review the source separately.')
+        self.decisions = [dict(type='standalone', members=[n['id']], reason='This occurrence is outside recognised counterpart groups and no unpaired Outlook copy was found.')
                           for n in nodes.values() if n['tag'] in guard.LINK_TAGS | {'img'} and not n['protected'] and n['id'] not in mapped]
         self.blocks, self.notices = [], []
         self.lang_field = next((f for f in self.document['fields'] if f['kind'] == 'lang'), None)
@@ -141,7 +150,7 @@ class EmailDocument:
                 continue
             owner = next((n['id'] for n in reversed(ancestors) if n['tag'] in guard.LINK_TAGS | {'img'}), None)
             kind, context = describe(self.document, item)
-            for start, end in editable_spans(item['before']):
+            for start, end in editable_spans(item['before'], preserve_line_breaks):
                 raw = item['before'][start:end]
                 unit = dict(start=item['start'] + start, end=item['start'] + end, raw=raw, field_id=item['id'])
                 candidate = Block('', kind, context, html.unescape(raw), [unit])
@@ -197,11 +206,11 @@ class EmailDocument:
                 if after[start:end] != span['raw']:
                     raise ValueError('Source range mismatch. Reload the original HTML.')
                 after = after[:start] + replacement + after[end:]
-            edits.append(dict(id=identity, before=item['before'], after=after, reason=f'Workbook translation into {target}.'))
+            edits.append(dict(id=identity, before=item['before'], after=after, reason=f'Approved copy for translation into {target}.'))
         if update_lang and self.lang_field and self.lang_field['before'] != target:
             edits.append(dict(id=self.lang_field['id'], before=self.lang_field['before'], after=language_tag(target), reason='Set the existing root language value to the requested target.'))
         plan = dict(version=1, source_sha256=self.sha256, mode='translation',
-                    request=f'Apply the completed workbook translations into {target}; preserve destinations, images, markup and protected expressions.',
+                    request=f'Apply the supplied translations into {target}; preserve destinations, images, markup and protected expressions.',
                     edits=edits, counterpart_decisions=self.decisions)
         updated = guard.planned_output(self.source, plan)
         guard.validate(self.source, updated, plan)

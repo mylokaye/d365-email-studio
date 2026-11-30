@@ -34,5 +34,6 @@ dist/
 /stress-tests/validator-before.py
 sites/email-translator/
 
-# Local Copilot workbook packages, examples and rendered previews
+# Local Copilot packages, examples and rendered previews
+/outputs/copilot-auto/
 /outputs/copilot-workbook/

@@ -1,4 +1,43 @@
-# Copilot email translation workbook
+# Copilot email translation
+
+## Automatic translation
+
+Attach or paste the complete English Dynamics 365 Journeys email and name the
+target language. Copilot translates the extracted wording and returns the complete
+validated HTML file in the conversation. Python uses the same source guard as
+Email Studio. The package uses the standard library and the Copilot model.
+
+From the repository root, build the upload ZIP.
+
+```sh
+python3 scripts/package_copilot_skill.py --skill d365-email-auto-translate
+```
+
+In an agent powered by the **Microsoft Copilot harness**, go to **Build → Skills →
+Add skill → Upload a skill** and upload
+`outputs/copilot-auto/d365-email-auto-translate.zip`. The ZIP includes
+[`SKILL.md`](d365-email-auto-translate/SKILL.md) and the scripts it needs.
+[Microsoft's skill upload instructions](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/skills-add-existing).
+
+Attach an English `.html` file and ask, “Translate this Dynamics email into French
+for France. Return the completed HTML file.” You can paste the complete source in
+a code block if your Copilot channel supplies only extracted attachment text. If
+both Copilot skills are installed, use `d365-email-auto-translate` for this request.
+
+The skill translates body copy, labels, preheader, footer and existing nonempty
+image alt text. The existing root `lang` follows the target language. To preserve
+it, add “Keep the HTML lang attribute unchanged” to the request. Links, image URLs,
+Dynamics tokens, tracking, styling, and Outlook markup are preserved. Right-to-left
+languages and ambiguous Outlook fallback copy need a separate review.
+
+Try one sample translation and download the result in the intended Copilot
+channel. Local checks cover source preservation and file generation. Copilot
+tenant execution, translation quality and Dynamics or Outlook rendering require
+separate verification. Email data is processed in your Microsoft environment.
+[Microsoft attachment documentation](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/attachments-overview) ·
+[Microsoft file delivery documentation](https://learn.microsoft.com/en-us/microsoft-copilot-studio/agents-experience/created-files-overview).
+
+## Excel workbook workflow
 
 Version 0.1.0 implements this workflow: paste original email HTML, choose source
 and target languages, download an Excel workbook, upload the completed workbook,
