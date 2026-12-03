@@ -37,3 +37,4 @@ sites/email-translator/
 # Local Copilot packages, examples and rendered previews
 /outputs/copilot-auto/
 /outputs/copilot-workbook/
+/sites
